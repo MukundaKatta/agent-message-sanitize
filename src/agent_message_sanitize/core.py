@@ -88,6 +88,37 @@ def _text_of(block: ContentBlock) -> str:
     return ""
 
 
+def _merge_content(prev_content: Any, cur_content: Any, separator: str) -> Any:
+    """
+    Merge two ``content`` values when collapsing adjacent same-role messages.
+
+    Handles the four common string/list combinations and degrades gracefully
+    when one side is ``None`` (or some other non-str/non-list value): rather
+    than silently discarding the surviving side, the non-empty side is kept.
+    """
+    prev_is_str = isinstance(prev_content, str)
+    cur_is_str = isinstance(cur_content, str)
+    prev_is_list = isinstance(prev_content, list)
+    cur_is_list = isinstance(cur_content, list)
+
+    if prev_is_str and cur_is_str:
+        return prev_content + separator + cur_content
+    if prev_is_list and cur_is_list:
+        return prev_content + cur_content
+    if prev_is_str and cur_is_list:
+        return [{"type": "text", "text": prev_content}] + cur_content
+    if prev_is_list and cur_is_str:
+        return prev_content + [{"type": "text", "text": cur_content}]
+
+    # Fallback: at least one side is None / non-str / non-list. Avoid losing
+    # data by keeping whichever side actually carries content.
+    if prev_is_str or prev_is_list:
+        return prev_content
+    if cur_is_str or cur_is_list:
+        return cur_content
+    return prev_content
+
+
 def _sanitize_content_blocks(
     blocks: list[Any],
     *,
@@ -231,14 +262,9 @@ def sanitize_messages(
                 # Merge content
                 prev_content = prev.get("content", "")
                 cur_content = msg.get("content", "")
-                if isinstance(prev_content, str) and isinstance(cur_content, str):
-                    prev["content"] = prev_content + collapse_separator + cur_content
-                elif isinstance(prev_content, list) and isinstance(cur_content, list):
-                    prev["content"] = prev_content + cur_content
-                elif isinstance(prev_content, str) and isinstance(cur_content, list):
-                    prev["content"] = [{"type": "text", "text": prev_content}] + cur_content
-                elif isinstance(prev_content, list) and isinstance(cur_content, str):
-                    prev["content"] = prev_content + [{"type": "text", "text": cur_content}]
+                prev["content"] = _merge_content(
+                    prev_content, cur_content, collapse_separator
+                )
                 modified += 1
             else:
                 collapsed.append(msg)

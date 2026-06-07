@@ -21,3 +21,6 @@ Homepage = "https://github.com/MukundaKatta/agent-message-sanitize"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+agent_message_sanitize = ["py.typed"]
